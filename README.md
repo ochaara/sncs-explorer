@@ -22,7 +22,7 @@ Aplicación web interactiva basada en el gráfico de la sección *3.3. Resultado
 
   Estos textos se leen de MongoDB a través de la API `/api/project`.
 
-Con un mínimo de 3 publicaciones y los cuartiles del estudio (Q1(p25) = 0,808, Q3(desviación) = 0,166), la app da: T1 8 442, T2 71, T3 7 811, T4 1 647 (1 718 alertas, 9,6 %). Son los datos con los resúmenes retraducidos (Drive `1acptFJwyNoVOVCeoWVE9Y5VLy_Vf0D-P`).
+Con un mínimo de 3 publicaciones y los cuartiles del estudio (Q1(p25) = 0,808, Q3(desviación) = 0,166), la app da: T1 8 442, T2 71, T3 7 811, T4 1 647 (1 718 alertas, 9,6 %). Son los datos con los resúmenes retraducidos (Drive `1A29MFYXrupO7593AGJt6s3aT8g7zELgG`).
 
 ## Tecnología
 
