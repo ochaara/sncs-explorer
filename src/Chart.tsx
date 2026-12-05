@@ -15,6 +15,7 @@ const HIT_RADIUS = 8; // píxeles
 const DRAW_ORDER = [2, 0, 3, 1]; // T3, T1, T4, T2: las alertas quedan encima
 const FOCUS_SCALE = 8; // zoom mínimo al centrar un proyecto buscado
 const FOCUS_WINDOW_MS = 1500; // tras abrir el panel el gráfico cambia de tamaño: se vuelve a centrar
+export const CUT_COLOR = '#8e24c9'; // resaltado de los resúmenes cortados: distinto de los colores de tipología
 
 interface Props {
   data: Dataset;
@@ -26,6 +27,8 @@ interface Props {
   onSelect: (i: number | null) => void;
   /** Proyecto al que hacer zoom (p. ej. desde el buscador). `at` cambia en cada petición. */
   focus: { index: number; at: number } | null;
+  /** Resalta los proyectos con el resumen cortado en la web de la AEI. */
+  highlightCut: boolean;
 }
 
 type Axis = 'x' | 'y';
@@ -41,6 +44,7 @@ export default function Chart({
   selectedVisible,
   onSelect,
   focus,
+  highlightCut,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -199,22 +203,46 @@ export default function Chart({
     const r = Math.min(2.2 * Math.pow(transform.k, 0.3), 6);
 
     const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    // Resúmenes cortados: se dibujan aparte, encima y más grandes
+    const rc = r + 1.5;
+    const cutPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    const cutRings = new Path2D();
     for (let k = 0; k < indices.length; k++) {
       const i = indices[k];
       const x = ax * data.sncs[i] + cx;
       const y = ay * data.p25[i] + cy;
-      if (x < -r || x > iw + r || y < -r || y > ih + r) continue;
-      const p = paths[classify(data, i, thresholds)];
-      p.moveTo(x + r, y);
-      p.arc(x, y, r, 0, Math.PI * 2);
+      if (x < -rc || x > iw + rc || y < -rc || y > ih + rc) continue;
+      const t = classify(data, i, thresholds);
+      if (highlightCut && data.cut[i]) {
+        cutPaths[t].moveTo(x + rc, y);
+        cutPaths[t].arc(x, y, rc, 0, Math.PI * 2);
+        cutRings.moveTo(x + rc + 2, y);
+        cutRings.arc(x, y, rc + 2, 0, Math.PI * 2);
+        continue;
+      }
+      paths[t].moveTo(x + r, y);
+      paths[t].arc(x, y, r, 0, Math.PI * 2);
     }
-    ctx.globalAlpha = 0.62;
+    ctx.globalAlpha = highlightCut ? 0.16 : 0.62;
     for (const t of DRAW_ORDER) {
       ctx.fillStyle = TYPES[t].color;
       ctx.fill(paths[t]);
     }
+    if (highlightCut) {
+      ctx.globalAlpha = 1;
+      for (const t of DRAW_ORDER) {
+        ctx.fillStyle = TYPES[t].color;
+        ctx.fill(cutPaths[t]);
+      }
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke(cutRings);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = CUT_COLOR;
+      ctx.stroke(cutRings);
+    }
     ctx.restore();
-  }, [data, indices, thresholds, zx, zy, transform.k, size, iw, ih]);
+  }, [data, indices, thresholds, zx, zy, transform.k, size, iw, ih, highlightCut]);
 
   // --- Arrastre de las líneas de umbral --------------------------------------
   const startDrag = (axis: Axis) => (e: ReactPointerEvent<SVGElement>) => {

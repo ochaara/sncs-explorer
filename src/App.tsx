@@ -33,6 +33,7 @@ function Explorer({ data }: { data: Dataset }) {
   const [mode, setMode] = useState<Mode>('quartiles');
   const [manual, setManual] = useState<Thresholds>({ sncs: 1, p25: 1, std: 0.15, useStd: true });
   const [selected, setSelected] = useState<number | null>(null);
+  const [highlightCut, setHighlightCut] = useState(false);
   const [focus, setFocus] = useState<{ index: number; at: number } | null>(null);
   // Aviso del buscador cuando cambia el filtro; solo es válido mientras el filtro
   // y la selección sigan siendo los que dejó el buscador
@@ -83,6 +84,9 @@ function Explorer({ data }: { data: Dataset }) {
     () => (area < 0 ? byPubs : byPubs.filter((i) => data.area[i] === area)),
     [data, byPubs, area],
   );
+
+  // Proyectos mostrados con el resumen cortado en la web de la AEI
+  const cutShown = useMemo(() => indices.reduce((c, i) => c + (data.cut[i] ? 1 : 0), 0), [data, indices]);
 
   const thresholds: Thresholds =
     mode === 'quartiles' ? { sncs: 1, p25: quart.q1, std: quart.q3, useStd: true } : manual;
@@ -153,6 +157,24 @@ function Explorer({ data }: { data: Dataset }) {
             <p className="muted">
               Mostrando <strong>{nf.format(total)}</strong> de {nf.format(data.size)} proyectos.
             </p>
+            <label className="switch" title="Proyectos cuyo resumen también está cortado en la web de la AEI">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={highlightCut}
+                onChange={(e) => setHighlightCut(e.target.checked)}
+              />
+              <span className="switch-track" aria-hidden="true" />
+              <span className="switch-label">Resaltar resúmenes cortados</span>
+              <span className={`switch-count ${highlightCut ? 'on' : ''}`}>{nf.format(cutShown)}</span>
+            </label>
+            {highlightCut && (
+              <p className="muted small">
+                {cutShown === 0
+                  ? 'Ninguno de los proyectos mostrados tiene el resumen cortado.'
+                  : `${nf.format(cutShown)} de los proyectos mostrados tienen el resumen cortado en la web de la AEI.`}
+              </p>
+            )}
           </section>
 
           <section>
@@ -239,6 +261,7 @@ function Explorer({ data }: { data: Dataset }) {
             selectedVisible={selectedVisible}
             onSelect={setSelected}
             focus={focus}
+            highlightCut={highlightCut}
           />
         </div>
 

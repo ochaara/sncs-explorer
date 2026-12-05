@@ -12,6 +12,7 @@ Aplicación web interactiva basada en el gráfico de la sección *3.3. Resultado
 - **Cuartiles del estudio.** Por defecto los umbrales son SNCS = 1, Q1(p25) y Q3(desviación), recalculados para el mínimo de publicaciones elegido. Al arrastrar una línea se pasa a umbrales manuales.
 - **Buscador de proyectos.** Busca por referencia (al instante, en los datos ya cargados) y por título o resumen (en MongoDB, vía `/api/search`, con el índice de texto `texto_titulo_resumen`). Todas las palabras deben aparecer, se reconocen variantes de una palabra (p. ej. *learn* encuentra *learning*) y los resultados se ordenan por relevancia, con más peso para el título. Si el índice no existe, se usa una búsqueda por expresiones regulares, más lenta. Al hacer clic en un resultado, el gráfico hace zoom hasta el proyecto, lo señala y abre su panel de detalle. Si el filtro actual lo ocultaba, se ajusta el mínimo de publicaciones o el área y se avisa.
 - **Filtros.** Mínimo de publicaciones (1 = todos los proyectos) y área científica.
+- **Resúmenes cortados.** El interruptor *Resaltar resúmenes cortados* atenúa el resto de puntos y marca con un anillo morado los proyectos cuyo resumen está cortado también en la web de la AEI. Muestra cuántos hay entre los proyectos mostrados. En el panel de detalle de esos proyectos aparece un aviso sobre el resumen; en los demás no cambia nada. La lista está en `public/data/resumenes_cortados.json`.
 - **Zoom y desplazamiento.** Rueda del ratón o botones `+`, `−` y `⟲`; arrastrar el fondo desplaza la vista.
 - **Detalle del proyecto.** Al pasar por encima de un punto se ve su referencia. Al hacer clic se abre un panel con:
   - las métricas del proyecto;
@@ -22,7 +23,7 @@ Aplicación web interactiva basada en el gráfico de la sección *3.3. Resultado
 
   Estos textos se leen de MongoDB a través de la API `/api/project`.
 
-Con un mínimo de 3 publicaciones y los cuartiles del estudio (Q1(p25) = 0,808, Q3(desviación) = 0,166), la app da: T1 8 442, T2 71, T3 7 811, T4 1 647 (1 718 alertas, 9,6 %). Son los datos con los resúmenes retraducidos (Drive `1A29MFYXrupO7593AGJt6s3aT8g7zELgG`).
+Con un mínimo de 3 publicaciones y los cuartiles del estudio (Q1(p25) = 0,808, Q3(desviación) = 0,166), la app da: T1 8 438, T2 72, T3 7 812, T4 1 649 (1 721 alertas, 9,6 %). Son los datos con los resúmenes retraducidos y los 114 resúmenes recuperados de la web de la AEI (Drive `1xlDkjnlpFNI8XZlCpUEyHP3l-em9HB_S`).
 
 ## Tecnología
 
@@ -42,6 +43,8 @@ Para desarrollo local, copia `.env.example` a `.env.local` y pon la URL real. `.
 ## Datos
 
 `public/data/projects.json` contiene, por proyecto: referencia, área, número de publicaciones, SNCS, p25 y desviación estándar de las similitudes normalizadas. No incluye la financiación ni las similitudes individuales.
+
+`public/data/resumenes_cortados.json` lista los 224 proyectos cuyo resumen está cortado también en la web de la AEI (comprobado el 5/12/2026), con la causa: `limite` (cortado al llegar al máximo de caracteres de la convocatoria) u `origen` (cortado antes). 128 de ellos aparecen en el gráfico; el resto no tiene publicaciones. Se mantiene a mano: `build_data.py` no lo genera.
 
 Se genera con `scripts/build_data.py`, que reproduce los cálculos del notebook:
 

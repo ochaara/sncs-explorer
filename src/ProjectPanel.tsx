@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectDetails } from '../api/project';
-import type { Dataset } from './data';
+import type { CutCause, Dataset } from './data';
 import { TYPES } from './typology';
 import type { TypeIndex } from './typology';
 
@@ -126,6 +126,7 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
         {state.status === 'ok' && (
           <>
             <h3 className="pp-title">{state.project.title ?? <em className="muted">Sin título</em>}</h3>
+            {data.cut[index] && <CutNotice cause={data.cut[index]} />}
             <Abstract text={state.project.abstract} />
 
             <div className="pp-pubs-head">
@@ -176,6 +177,18 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
         )}
       </div>
     </section>
+  );
+}
+
+function CutNotice({ cause }: { cause: CutCause }) {
+  return (
+    <p className="pp-cut-notice">
+      <strong>Resumen incompleto.</strong> El resumen de este proyecto está cortado en la web de la AEI
+      {cause === 'limite'
+        ? ', al llegar al máximo de caracteres de la convocatoria'
+        : ', antes de llegar al máximo de caracteres de la convocatoria'}
+      , así que el texto que aparece aquí también termina de forma abrupta.
+    </p>
   );
 }
 

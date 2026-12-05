@@ -6,7 +6,16 @@ export interface Dataset {
   sncs: Float64Array;
   p25: Float64Array;
   std: Float64Array;
+  /** Causa del corte del resumen en la web de la AEI, o null si no está cortado. */
+  cut: (CutCause | null)[];
   size: number;
+}
+
+/** 'limite': cortado al llegar al máximo de caracteres de la convocatoria; 'origen': cortado antes. */
+export type CutCause = 'limite' | 'origen';
+
+interface RawCut {
+  proyectos: Record<string, CutCause>;
 }
 
 interface RawDataset {
@@ -20,9 +29,15 @@ interface RawDataset {
 }
 
 export async function loadDataset(): Promise<Dataset> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/projects.json`);
+  const base = import.meta.env.BASE_URL;
+  const [res, resCut] = await Promise.all([
+    fetch(`${base}data/projects.json`),
+    fetch(`${base}data/resumenes_cortados.json`),
+  ]);
   if (!res.ok) throw new Error(`No se pudieron cargar los datos (HTTP ${res.status})`);
+  if (!resCut.ok) throw new Error(`No se pudo cargar la lista de resúmenes cortados (HTTP ${resCut.status})`);
   const raw = (await res.json()) as RawDataset;
+  const cutRefs = ((await resCut.json()) as RawCut).proyectos;
   return {
     areas: raw.areas,
     ref: raw.ref,
@@ -31,6 +46,7 @@ export async function loadDataset(): Promise<Dataset> {
     sncs: Float64Array.from(raw.sncs),
     p25: Float64Array.from(raw.p25),
     std: Float64Array.from(raw.std),
+    cut: raw.ref.map((r) => cutRefs[r] ?? null),
     size: raw.ref.length,
   };
 }
