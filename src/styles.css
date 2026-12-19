@@ -201,6 +201,15 @@ select {
   border-color: var(--cut);
 }
 
+/* Interruptor de publicaciones no relacionadas: mismo color que UNREL_COLOR en Chart.tsx */
+.switch.unrel {
+  --cut: #0b7a6f;
+}
+/* Interruptor de falsos positivos: mismo color que FALSE_COLOR en Chart.tsx */
+.switch.false {
+  --cut: #1f2933;
+}
+
 /* Aviso de resumen cortado en el panel del proyecto */
 .pp-cut-notice {
   margin: 0 0 10px;
@@ -819,4 +828,65 @@ table.types .alert-row td {
     transform: scale(3.2);
     opacity: 0;
   }
+}
+
+/* ---- Evaluación con Claude en el panel del proyecto ---- */
+.pp-eval-notice {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.pp-eval-notice.has-unrel {
+  border-left-color: #0b7a6f;
+  background: #e6f4f2;
+}
+.pp-eval-notice p {
+  margin: 4px 0 0;
+}
+.pp-only-unrel {
+  margin: 8px 0 0;
+}
+.pp-pubs li.unrel {
+  background: #f1f8f7;
+  box-shadow: inset 3px 0 0 #0b7a6f;
+  padding-left: 6px;
+}
+.pp-unrel {
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #0b4f48;
+}
+.pp-unrel-badge {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #0b7a6f;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pp-eval-notice.false-positive {
+  border-left-color: #1f2933;
+}
+.pp-false-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #1f2933;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: 1px;
 }

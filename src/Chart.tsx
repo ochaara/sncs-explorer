@@ -16,6 +16,8 @@ const DRAW_ORDER = [2, 0, 3, 1]; // T3, T1, T4, T2: las alertas quedan encima
 const FOCUS_SCALE = 8; // zoom mínimo al centrar un proyecto buscado
 const FOCUS_WINDOW_MS = 1500; // tras abrir el panel el gráfico cambia de tamaño: se vuelve a centrar
 export const CUT_COLOR = '#8e24c9'; // resaltado de los resúmenes cortados: distinto de los colores de tipología
+export const UNREL_COLOR = '#0b7a6f'; // resaltado de las publicaciones no relacionadas verificadas
+export const FALSE_COLOR = '#1f2933'; // resaltado de los falsos positivos verificados
 
 interface Props {
   data: Dataset;
@@ -29,6 +31,9 @@ interface Props {
   focus: { index: number; at: number } | null;
   /** Resalta los proyectos con el resumen cortado en la web de la AEI. */
   highlightCut: boolean;
+  /** Si no es null, resalta los proyectos marcados por la evaluación con Claude:
+   *  1 = con publicaciones no relacionadas, 2 = falso positivo. */
+  marked: Uint8Array | null;
 }
 
 type Axis = 'x' | 'y';
@@ -45,6 +50,7 @@ export default function Chart({
   onSelect,
   focus,
   highlightCut,
+  marked,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -203,46 +209,69 @@ export default function Chart({
     const r = Math.min(2.2 * Math.pow(transform.k, 0.3), 6);
 
     const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-    // Resúmenes cortados: se dibujan aparte, encima y más grandes
+    // Proyectos resaltados (resumen cortado o publicaciones no relacionadas):
+    // se dibujan aparte, encima y más grandes, con un anillo de color
+    const highlighting = highlightCut || marked !== null;
     const rc = r + 1.5;
-    const cutPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    const hiPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
     const cutRings = new Path2D();
+    const unrelRings = new Path2D();
+    const falseRings = new Path2D();
     for (let k = 0; k < indices.length; k++) {
       const i = indices[k];
       const x = ax * data.sncs[i] + cx;
       const y = ay * data.p25[i] + cy;
-      if (x < -rc || x > iw + rc || y < -rc || y > ih + rc) continue;
+      if (x < -rc - 6 || x > iw + rc + 6 || y < -rc - 6 || y > ih + rc + 6) continue;
       const t = classify(data, i, thresholds);
-      if (highlightCut && data.cut[i]) {
-        cutPaths[t].moveTo(x + rc, y);
-        cutPaths[t].arc(x, y, rc, 0, Math.PI * 2);
-        cutRings.moveTo(x + rc + 2, y);
-        cutRings.arc(x, y, rc + 2, 0, Math.PI * 2);
+      const isCut = highlightCut && data.cut[i] !== null;
+      const mark = marked !== null ? marked[i] : 0;
+      const isUnrel = mark === 1;
+      const isFalse = mark === 2;
+      if (isCut || mark) {
+        hiPaths[t].moveTo(x + rc, y);
+        hiPaths[t].arc(x, y, rc, 0, Math.PI * 2);
+        // Si un proyecto tiene las dos marcas, el anillo de no relacionadas va por fuera
+        if (isCut) {
+          cutRings.moveTo(x + rc + 2, y);
+          cutRings.arc(x, y, rc + 2, 0, Math.PI * 2);
+        }
+        if (isUnrel || isFalse) {
+          const ru = rc + (isCut ? 4.5 : 2);
+          const rings = isUnrel ? unrelRings : falseRings;
+          rings.moveTo(x + ru, y);
+          rings.arc(x, y, ru, 0, Math.PI * 2);
+        }
         continue;
       }
       paths[t].moveTo(x + r, y);
       paths[t].arc(x, y, r, 0, Math.PI * 2);
     }
-    ctx.globalAlpha = highlightCut ? 0.16 : 0.62;
+    ctx.globalAlpha = highlighting ? 0.16 : 0.62;
     for (const t of DRAW_ORDER) {
       ctx.fillStyle = TYPES[t].color;
       ctx.fill(paths[t]);
     }
-    if (highlightCut) {
+    if (highlighting) {
       ctx.globalAlpha = 1;
       for (const t of DRAW_ORDER) {
         ctx.fillStyle = TYPES[t].color;
-        ctx.fill(cutPaths[t]);
+        ctx.fill(hiPaths[t]);
       }
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#ffffff';
-      ctx.stroke(cutRings);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = CUT_COLOR;
-      ctx.stroke(cutRings);
+      for (const [rings, color] of [
+        [unrelRings, UNREL_COLOR],
+        [falseRings, FALSE_COLOR],
+        [cutRings, CUT_COLOR],
+      ] as const) {
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke(rings);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.stroke(rings);
+      }
     }
     ctx.restore();
-  }, [data, indices, thresholds, zx, zy, transform.k, size, iw, ih, highlightCut]);
+  }, [data, indices, thresholds, zx, zy, transform.k, size, iw, ih, highlightCut, marked]);
 
   // --- Arrastre de las líneas de umbral --------------------------------------
   const startDrag = (axis: Axis) => (e: ReactPointerEvent<SVGElement>) => {

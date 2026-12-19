@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectDetails } from '../api/project';
-import type { CutCause, Dataset } from './data';
+import { VERDICT_LABELS, loadEvaluationDetail } from './data';
+import type { CutCause, Dataset, Evaluation, EvaluationDetail } from './data';
 import { TYPES } from './typology';
 import type { TypeIndex } from './typology';
 
@@ -16,6 +17,12 @@ type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'ok'; project: ProjectDetails };
+
+type DetailState =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ok'; detail: EvaluationDetail };
 
 // Traducción de prism:aggregationType
 const TYPE_LABELS: Record<string, string> = {
@@ -45,13 +52,17 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
   const [state, setState] = useState<State>({ status: 'loading' });
   const [query, setQuery] = useState('');
   const [expandAll, setExpandAll] = useState(false);
+  const [onlyUnrel, setOnlyUnrel] = useState(false);
+  const [detail, setDetail] = useState<DetailState>({ status: 'none' });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const evaluation = data.evaluation[index];
 
   useEffect(() => {
     const ctrl = new AbortController();
     setState({ status: 'loading' });
     setQuery('');
     setExpandAll(false);
+    setOnlyUnrel(false);
     scrollRef.current?.scrollTo({ top: 0 });
     fetchProject(ref, ctrl.signal)
       .then((project) => setState({ status: 'ok', project }))
@@ -61,13 +72,51 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
     return () => ctrl.abort();
   }, [ref]);
 
+  // Detalle de la evaluación con Claude (razón y motivo de cada publicación no relacionada)
+  useEffect(() => {
+    if (!evaluation) {
+      setDetail({ status: 'none' });
+      return;
+    }
+    let alive = true;
+    setDetail({ status: 'loading' });
+    loadEvaluationDetail(ref)
+      .then((d) => alive && setDetail(d ? { status: 'ok', detail: d } : { status: 'none' }))
+      .catch((err) => alive && setDetail({ status: 'error', message: err instanceof Error ? err.message : String(err) }));
+    return () => {
+      alive = false;
+    };
+  }, [ref, evaluation]);
+
+  // Motivo de cada publicación no relacionada, por _id (o por número si el _id no coincide)
+  const unrelated = useMemo(() => {
+    const byId = new Map<string, string>();
+    const byNum = new Map<number, string>();
+    if (detail.status === 'ok') {
+      for (const x of detail.detail.no_relacionadas) {
+        byId.set(x.id, x.motivo);
+        byNum.set(x.n, x.motivo);
+      }
+    }
+    return { byId, byNum };
+  }, [detail]);
+  const unrelatedReason = (id: string, n: number) =>
+    unrelated.byId.get(id) ?? (unrelated.byId.size === 0 ? undefined : unrelated.byNum.get(n));
+
   const publications = useMemo(() => {
     if (state.status !== 'ok') return [];
     const q = query.trim().toLowerCase();
-    const all = state.project.publications.map((p, k) => ({ ...p, n: k + 1 }));
+    let all = state.project.publications.map((p, k) => {
+      const n = k + 1;
+      return { ...p, n, unrelated: unrelatedReason(p.id, n) };
+    });
+    if (onlyUnrel) all = all.filter((p) => p.unrelated !== undefined);
     if (!q) return all;
-    return all.filter((p) => `${p.title ?? ''} ${p.abstract ?? ''} ${p.source ?? ''}`.toLowerCase().includes(q));
-  }, [state, query]);
+    return all.filter((p) =>
+      `${p.title ?? ''} ${p.abstract ?? ''} ${p.source ?? ''} ${p.unrelated ?? ''}`.toLowerCase().includes(q),
+    );
+  }, [state, query, onlyUnrel, unrelated]);
+  const unrelCount = detail.status === 'ok' ? detail.detail.no_relacionadas.length : 0;
 
   // Recuento por tipo de publicación, p. ej. "12 Revista · 2 Congreso"
   const typeSummary = useMemo(() => {
@@ -128,6 +177,7 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
             <h3 className="pp-title">{state.project.title ?? <em className="muted">Sin título</em>}</h3>
             {data.cut[index] && <CutNotice cause={data.cut[index]} />}
             <Abstract text={state.project.abstract} />
+            {evaluation && <EvaluationNotice evaluation={evaluation} detail={detail} model={data.evaluationMeta?.model ?? null} />}
 
             <div className="pp-pubs-head">
               <h4>Publicaciones ({state.project.publications.length})</h4>
@@ -147,14 +197,20 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
                 onChange={(e) => setQuery(e.target.value)}
               />
             )}
-            {query && (
+            {unrelCount > 0 && (
+              <label className="check pp-only-unrel">
+                <input type="checkbox" checked={onlyUnrel} onChange={(e) => setOnlyUnrel(e.target.checked)} />
+                <span>Mostrar solo las no relacionadas ({unrelCount})</span>
+              </label>
+            )}
+            {(query || onlyUnrel) && (
               <p className="muted small">
                 {publications.length} de {state.project.publications.length} publicaciones
               </p>
             )}
             <ol className="pp-pubs">
               {publications.map((p) => (
-                <li key={`${p.id}-${expandAll}`}>
+                <li key={`${p.id}-${expandAll}`} className={p.unrelated !== undefined ? 'unrel' : undefined}>
                   <details open={expandAll}>
                     <summary>
                       <span className="pp-num">{p.n}</span>
@@ -164,6 +220,11 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
                           <span className="pp-source">
                             {p.type && <span className="pp-pubtype">{typeLabel(p.type)}</span>}
                             {p.source && <em>{p.source}</em>}
+                          </span>
+                        )}
+                        {p.unrelated !== undefined && (
+                          <span className="pp-unrel">
+                            <span className="pp-unrel-badge">No relacionada</span> {p.unrelated}
                           </span>
                         )}
                       </span>
@@ -177,6 +238,35 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
         )}
       </div>
     </section>
+  );
+}
+
+function EvaluationNotice({
+  evaluation,
+  detail,
+  model,
+}: {
+  evaluation: Evaluation;
+  detail: DetailState;
+  model: string | null;
+}) {
+  const n = evaluation.unrelated;
+  return (
+    <div className={`pp-eval-notice ${n > 0 ? 'has-unrel' : 'false-positive'}`}>
+      <div className="pp-eval-head">
+        <strong>Verificación con Claude:</strong> {VERDICT_LABELS[evaluation.verdict] ?? evaluation.verdict}
+        {n === 0 && <span className="pp-false-badge">Falso positivo</span>}
+      </div>
+      {detail.status === 'loading' && <p className="muted small">Cargando la evaluación…</p>}
+      {detail.status === 'error' && <p className="pp-error">{detail.message}</p>}
+      {detail.status === 'ok' && <p>{detail.detail.razon}</p>}
+      <p className="muted small">
+        {n === 0
+          ? 'Ninguna publicación se considera no relacionada.'
+          : `${n} ${n === 1 ? 'publicación no relacionada, marcada' : 'publicaciones no relacionadas, marcadas'} abajo con el motivo.`}{' '}
+        Evaluado como {evaluation.type} con los umbrales del estudio{model ? ` (${model})` : ''}.
+      </p>
+    </div>
   );
 }
 

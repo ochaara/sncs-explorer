@@ -34,6 +34,9 @@ function Explorer({ data }: { data: Dataset }) {
   const [manual, setManual] = useState<Thresholds>({ sncs: 1, p25: 1, std: 0.15, useStd: true });
   const [selected, setSelected] = useState<number | null>(null);
   const [highlightCut, setHighlightCut] = useState(false);
+  const [highlightUnrel, setHighlightUnrel] = useState(false);
+  const [highlightFalse, setHighlightFalse] = useState(false);
+  const [minUnrel, setMinUnrel] = useState(1);
   const [focus, setFocus] = useState<{ index: number; at: number } | null>(null);
   // Aviso del buscador cuando cambia el filtro; solo es válido mientras el filtro
   // y la selección sigan siendo los que dejó el buscador
@@ -96,6 +99,33 @@ function Explorer({ data }: { data: Dataset }) {
     [data, indices, thresholds.sncs, thresholds.p25, thresholds.std, thresholds.useStd],
   );
   const total = indices.length;
+
+  // Señales de alerta (T2 + T4) mostradas y su evaluación con Claude.
+  // marked: 1 = con publicaciones no relacionadas (si está activado), 2 = falso positivo (si está activado)
+  const alerts = useMemo(() => {
+    const marked = new Uint8Array(data.size);
+    let shown = 0, evaluated = 0, falseAlarm = 0, markedCount = 0;
+    for (let k = 0; k < indices.length; k++) {
+      const i = indices[k];
+      const t = classify(data, i, thresholds);
+      if (t !== 1 && t !== 3) continue;
+      shown++;
+      const e = data.evaluation[i];
+      if (!e) continue;
+      evaluated++;
+      if (e.unrelated === 0) {
+        // Falso positivo: Claude no encontró ninguna publicación no relacionada
+        falseAlarm++;
+        if (highlightFalse) marked[i] = 2;
+      }
+      if (e.unrelated >= minUnrel) {
+        markedCount++;
+        if (highlightUnrel) marked[i] = 1;
+      }
+    }
+    return { marked, shown, evaluated, falseAlarm, markedCount };
+  }, [data, indices, thresholds.sncs, thresholds.p25, thresholds.std, thresholds.useStd, minUnrel, highlightUnrel, highlightFalse]);
+  const maxUnrel = useMemo(() => data.evaluation.reduce((m, e) => Math.max(m, e?.unrelated ?? 0), 1), [data]);
 
   const update = (patch: Partial<Thresholds>) => {
     setManual({ ...thresholds, ...patch });
@@ -232,11 +262,6 @@ function Explorer({ data }: { data: Dataset }) {
                     <td className="num muted">{pct(counts[k], total)}</td>
                   </tr>
                 ))}
-                <tr className="alert-row">
-                  <td colSpan={2}>Señal de alerta (T2 + T4)</td>
-                  <td className="num">{nf.format(counts[1] + counts[3])}</td>
-                  <td className="num">{pct(counts[1] + counts[3], total)}</td>
-                </tr>
               </tbody>
             </table>
             <p className="muted small">
@@ -245,6 +270,87 @@ function Explorer({ data }: { data: Dataset }) {
               activada, un punto bajo la línea horizontal solo cuenta como cola izquierda si su desviación también supera
               el umbral.
             </p>
+          </section>
+
+          <section>
+            <h2>Señales de alerta</h2>
+            <table className="types">
+              <tbody>
+                <tr className="alert-row">
+                  <td colSpan={2}>T2 + T4</td>
+                  <td className="num">{nf.format(alerts.shown)}</td>
+                  <td className="num">{pct(alerts.shown, total)}</td>
+                </tr>
+              </tbody>
+            </table>
+            {data.evaluationMeta ? (
+              <>
+                <p className="muted small">
+                  Verificadas con Claude: <strong>{nf.format(alerts.evaluated)}</strong> de {nf.format(alerts.shown)}
+                  .
+                  {alerts.evaluated < alerts.shown && (
+                    <>
+                      {' '}
+                      Las demás no se evaluaron porque no eran T2 ni T4 con los umbrales del estudio.
+                    </>
+                  )}
+                </p>
+                <label className="switch false" title="Señales de alerta en las que Claude no ha encontrado ninguna publicación no relacionada con el proyecto">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={highlightFalse}
+                    onChange={(e) => setHighlightFalse(e.target.checked)}
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                  <span className="switch-label">Resaltar falsos positivos</span>
+                  <span className={`switch-count ${highlightFalse ? 'on' : ''}`}>{nf.format(alerts.falseAlarm)}</span>
+                </label>
+                {highlightFalse && (
+                  <p className="muted small">
+                    {nf.format(alerts.falseAlarm)} de las señales de alerta verificadas no tienen ninguna publicación que
+                    Claude considere no relacionada con el proyecto: el indicador dio una falsa alarma.
+                  </p>
+                )}
+                <label className="switch unrel" title="Señales de alerta en las que Claude ha encontrado publicaciones no relacionadas con el proyecto">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={highlightUnrel}
+                    onChange={(e) => setHighlightUnrel(e.target.checked)}
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                  <span className="switch-label">Resaltar con publicaciones no relacionadas</span>
+                  <span className={`switch-count ${highlightUnrel ? 'on' : ''}`}>{nf.format(alerts.markedCount)}</span>
+                </label>
+                <label className="field">
+                  <span>Mínimo de publicaciones no relacionadas</span>
+                  <NumberField
+                    value={minUnrel}
+                    min={1}
+                    max={maxUnrel}
+                    step={1}
+                    digits={0}
+                    onChange={(v) => setMinUnrel(Math.min(maxUnrel, Math.max(1, Math.round(v))))}
+                  />
+                </label>
+                <div className="presets">
+                  {[1, 2, 3, 5, 10].map((v) => (
+                    <button key={v} type="button" className={v === minUnrel ? 'active' : ''} onClick={() => setMinUnrel(v)}>
+                      ≥ {v}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted small">
+                  {nf.format(alerts.markedCount)} de las señales de alerta mostradas tienen al menos {minUnrel}{' '}
+                  {minUnrel === 1 ? 'publicación' : 'publicaciones'} que Claude ({data.evaluationMeta.model}) considera no
+                  relacionadas con el proyecto tras leer los resúmenes. Al abrir uno, se marcan en su lista de
+                  publicaciones con el motivo.
+                </p>
+              </>
+            ) : (
+              <p className="muted small">No hay datos de la evaluación con Claude.</p>
+            )}
           </section>
         </aside>
 
@@ -262,6 +368,7 @@ function Explorer({ data }: { data: Dataset }) {
             onSelect={setSelected}
             focus={focus}
             highlightCut={highlightCut}
+            marked={highlightUnrel || highlightFalse ? alerts.marked : null}
           />
         </div>
 
