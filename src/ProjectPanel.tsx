@@ -177,7 +177,14 @@ export default function ProjectPanel({ data, index, type, visible, onClose }: Pr
             <h3 className="pp-title">{state.project.title ?? <em className="muted">Sin título</em>}</h3>
             {data.cut[index] && <CutNotice cause={data.cut[index]} />}
             <Abstract text={state.project.abstract} />
-            {evaluation && <EvaluationNotice evaluation={evaluation} detail={detail} model={data.evaluationMeta?.model ?? null} />}
+            {evaluation && (
+              <EvaluationNotice
+                evaluation={evaluation}
+                detail={detail}
+                model={data.evaluationMeta?.model ?? null}
+                currentType={TYPES[type].code}
+              />
+            )}
 
             <div className="pp-pubs-head">
               <h4>Publicaciones ({state.project.publications.length})</h4>
@@ -245,17 +252,21 @@ function EvaluationNotice({
   evaluation,
   detail,
   model,
+  currentType,
 }: {
   evaluation: Evaluation;
   detail: DetailState;
+  currentType: string;
   model: string | null;
 }) {
   const n = evaluation.unrelated;
+  // Solo es falso positivo si con los umbrales actuales es señal de alerta (T2 o T4)
+  const isAlert = currentType === 'T2' || currentType === 'T4';
   return (
-    <div className={`pp-eval-notice ${n > 0 ? 'has-unrel' : 'false-positive'}`}>
+    <div className={`pp-eval-notice ${n > 0 ? 'has-unrel' : isAlert ? 'false-positive' : ''}`}>
       <div className="pp-eval-head">
         <strong>Verificación con Claude:</strong> {VERDICT_LABELS[evaluation.verdict] ?? evaluation.verdict}
-        {n === 0 && <span className="pp-false-badge">Falso positivo</span>}
+        {n === 0 && isAlert && <span className="pp-false-badge">Falso positivo</span>}
       </div>
       {detail.status === 'loading' && <p className="muted small">Cargando la evaluación…</p>}
       {detail.status === 'error' && <p className="pp-error">{detail.message}</p>}
@@ -264,7 +275,10 @@ function EvaluationNotice({
         {n === 0
           ? 'Ninguna publicación se considera no relacionada.'
           : `${n} ${n === 1 ? 'publicación no relacionada, marcada' : 'publicaciones no relacionadas, marcadas'} abajo con el motivo.`}{' '}
-        Evaluado como {evaluation.type} con los umbrales del estudio{model ? ` (${model})` : ''}.
+        Evaluado como {evaluation.type}{model ? ` (${model})` : ''}
+        {currentType !== evaluation.type &&
+          `; con los umbrales actuales es ${currentType}, pero la revisión de sus publicaciones sigue valiendo`}
+        .
       </p>
     </div>
   );

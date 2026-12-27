@@ -58,8 +58,8 @@ def main():
 
     meta = {
         "descripcion": (
-            "Evaluación con Claude de los proyectos T2 y T4 (umbrales del estudio: >= 3 publicaciones, "
-            "SNCS = 1, Q1(p25) y Q3(desviación)). Para cada proyecto, Claude leyó el resumen del proyecto "
+            "Evaluación con Claude de los proyectos con >= 3 publicaciones, SNCS >= 1 (T2) o < 1 (T4) y "
+            "p25 <= Q1(p25) = 0,808, sin condición de dispersión (con ella son un subconjunto). Para cada proyecto, Claude leyó el resumen del proyecto "
             "y el de cada publicación y señaló las que no tienen relación con el proyecto."
         ),
         "modelo": modelos.most_common(1)[0][0] if modelos else None,

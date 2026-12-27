@@ -291,7 +291,8 @@ function Explorer({ data }: { data: Dataset }) {
                   {alerts.evaluated < alerts.shown && (
                     <>
                       {' '}
-                      Las demás no se evaluaron porque no eran T2 ni T4 con los umbrales del estudio.
+                      Las demás quedan fuera del conjunto evaluado (≥ 3 publicaciones y p25 ≤ Q1,
+                      con o sin condición de dispersión).
                     </>
                   )}
                 </p>
@@ -343,8 +344,8 @@ function Explorer({ data }: { data: Dataset }) {
                 </div>
                 <p className="muted small">
                   {nf.format(alerts.markedCount)} de las señales de alerta mostradas tienen al menos {minUnrel}{' '}
-                  {minUnrel === 1 ? 'publicación' : 'publicaciones'} que Claude ({data.evaluationMeta.model}) considera no
-                  relacionadas con el proyecto tras leer los resúmenes. Al abrir uno, se marcan en su lista de
+                  {minUnrel === 1 ? 'publicación' : 'publicaciones'} que Claude ({data.evaluationMeta.model}) considera no{' '}
+                  {minUnrel === 1 ? 'relacionada' : 'relacionadas'} con el proyecto tras leer los resúmenes. Al abrir uno, se marcan en su lista de
                   publicaciones con el motivo.
                 </p>
               </>
